@@ -5,7 +5,8 @@ import AVFoundation
 let prizeOrder = ["8", "7", "6", "5", "4", "3", "2", "1", "ĐB"]
 
 @main struct XSMNApp: App {
-    var body: some Scene { WindowGroup { RootView().tint(.red) } }
+    var body: some Scene { WindowGroup { RootView().tint(.red)
+        .environment(\.locale, Locale(identifier: "vi_VN")) } }
 }
 
 func latestDrawDay() -> Date {
@@ -31,13 +32,67 @@ struct RootView: View {
     }
 }
 
+var vietCalendar: Calendar {
+    var c = vnCalendar
+    c.locale = Locale(identifier: "vi_VN"); c.firstWeekday = 2
+    return c
+}
+
 struct DayPicker: View {
     @Binding var date: Date
+    @State private var showing = false
+
     var body: some View {
-        DatePicker(selection: $date, in: ...Date(), displayedComponents: .date) {
-            Label(vnDate(date), systemImage: "calendar").font(.subheadline)
+        let cal = vietCalendar
+        let offset = (cal.component(.weekday, from: date) + 5) % 7
+        let monday = cal.date(byAdding: .day, value: -offset, to: cal.startOfDay(for: date))!
+        VStack(spacing: 10) {
+            HStack {
+                Button { move(-7) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 32) }
+                Spacer()
+                Button { showing = true } label: { Label(vnDate(date), systemImage: "calendar").font(.subheadline.bold()) }
+                Spacer()
+                Button { move(7) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 32) }
+                    .disabled(cal.date(byAdding: .day, value: 7, to: monday)! > Date())
+            }
+            HStack(spacing: 4) {
+                ForEach(0..<7, id: \.self) { i in
+                    let day = cal.date(byAdding: .day, value: i, to: monday)!
+                    let on = cal.isDate(day, inSameDayAs: date)
+                    Button { date = day } label: {
+                        VStack(spacing: 2) {
+                            Text(i == 6 ? "CN" : "T\(i + 2)").font(.caption2)
+                            Text("\(cal.component(.day, from: day))").font(.body.bold().monospacedDigit())
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(on ? Color.red : Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                    }
+                    .disabled(day > Date()).opacity(day > Date() ? 0.35 : 1)
+                }
+            }
         }
-        .environment(\.timeZone, vnZone)
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showing) {
+            NavigationStack {
+                DatePicker("Chọn ngày", selection: $date, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical).padding()
+                    .environment(\.locale, Locale(identifier: "vi_VN"))
+                    .environment(\.calendar, vietCalendar)
+                    .environment(\.timeZone, vnZone)
+                    .navigationTitle("Chọn ngày")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Hôm nay") { date = Date(); showing = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Xong") { showing = false } }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    func move(_ days: Int) {
+        date = min(vietCalendar.date(byAdding: .day, value: days, to: date)!, Date())
     }
 }
 
@@ -51,6 +106,13 @@ struct BoardView: View {
     @ObservedObject var store: Store
     @Binding var date: Date
 
+    func cell(_ text: String, _ fill: Color) -> some View {
+        Text(text).multilineTextAlignment(.center).minimumScaleFactor(0.7)
+            .padding(.vertical, 7).padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(fill)
+    }
+
     var body: some View {
         let list = Province.on(date)
         NavigationStack {
@@ -58,29 +120,32 @@ struct BoardView: View {
                 VStack(spacing: 12) {
                     DayPicker(date: $date)
                     if let m = store.message { Label(m, systemImage: "wifi.exclamationmark").font(.footnote) }
-                    Grid(horizontalSpacing: 4, verticalSpacing: 8) {
+                    Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                         GridRow {
-                            Text("G")
-                            ForEach(list) { Text($0.name).font(.subheadline.bold()).frame(maxWidth: .infinity) }
+                            cell("G", .red).foregroundStyle(.white)
+                            ForEach(list) { p in
+                                cell(p.name, .red).font(.subheadline.bold()).foregroundStyle(.white)
+                            }
                         }
-                        Divider()
-                        ForEach(prizeOrder, id: \.self) { key in
+                        ForEach(Array(prizeOrder.enumerated()), id: \.element) { index, key in
+                            let big = key == "ĐB" || key == "8"
+                            let shade = key == "ĐB" ? Color.yellow.opacity(0.25) : Color.gray.opacity(index % 2 == 0 ? 0.12 : 0)
                             GridRow {
-                                Text(key).font(.caption).foregroundStyle(.secondary)
+                                cell(key, shade).font(.caption.bold())
                                 ForEach(list) { p in
-                                    Text(store.draw(p, on: date)?.prizes[key]?.joined(separator: "\n") ?? "–")
-                                        .font(.system(size: key == "ĐB" || key == "8" ? 20 : 15, weight: .semibold, design: .rounded).monospacedDigit())
-                                        .foregroundStyle(key == "ĐB" || key == "8" ? Color.red : Color.primary)
-                                        .multilineTextAlignment(.center)
+                                    cell(store.draw(p, on: date)?.prizes[key]?.joined(separator: "\n") ?? "–", shade)
+                                        .font(.system(size: big ? 20 : 15, weight: .semibold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(big ? Color.red : Color.primary)
                                 }
                             }
-                            Divider()
                         }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 .padding()
             }
             .navigationTitle("Xổ số miền Nam")
+            .navigationBarTitleDisplayMode(.inline)
             .refreshable { await store.load(list) }
         }
     }

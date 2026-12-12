@@ -10,6 +10,8 @@ targets:
       properties:
         CFBundleDisplayName: XSMN
         UILaunchScreen: {}
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations: [vi]
         NSCameraUsageDescription: "Dùng camera để quét số trên vé."
     settings:
       base:
