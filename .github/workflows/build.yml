@@ -1,0 +1,20 @@
+name: Build IPA
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Tạo icon
+        run: |
+          D=Assets.xcassets/AppIcon.appiconset
+          mkdir -p $D && cp icon.png $D/
+          echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > $D/Contents.json
+      - run: xcodegen generate
+      - run: xcodebuild -project XSMN.xcodeproj -target XSMN -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" build
+      - run: mkdir Payload && cp -r build/Release-iphoneos/XSMN.app Payload/ && zip -r XSMN.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XSMN-ipa
+          path: XSMN.ipa
