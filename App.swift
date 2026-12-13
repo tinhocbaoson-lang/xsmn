@@ -105,9 +105,53 @@ extension Store {
 struct BoardView: View {
     @ObservedObject var store: Store
     @Binding var date: Date
+    @State private var shown = 6
+    @State private var tail: Int?
 
-    func cell(_ text: String, _ fill: Color, width: CGFloat? = nil) -> some View {
-        Text(text).multilineTextAlignment(.center)
+    /// Cắt còn 2 hoặc 3 số cuối và tô nổi các số có đuôi đang lọc
+    func mark(_ numbers: [String]) -> AttributedString {
+        var out = AttributedString()
+        for (i, n) in numbers.enumerated() {
+            var part = AttributedString(String(n.suffix(shown)))
+            if let t = tail {
+                if n.hasSuffix(String(t)) {
+                    part.backgroundColor = Color.yellow
+                    part.foregroundColor = Color.red
+                } else {
+                    part.foregroundColor = Color.gray.opacity(0.35)
+                }
+            }
+            if i > 0 { out += AttributedString("\n") }
+            out += part
+        }
+        return out
+    }
+
+    var filterBar: some View {
+        VStack(spacing: 8) {
+            Picker("Hiển thị", selection: $shown) {
+                Text("Đầy đủ").tag(6)
+                Text("2 số cuối").tag(2)
+                Text("3 số cuối").tag(3)
+            }
+            .pickerStyle(.segmented)
+            HStack(spacing: 4) {
+                Text("Đuôi").font(.caption.bold())
+                ForEach(0..<10, id: \.self) { d in
+                    Button { tail = tail == d ? nil : d } label: {
+                        Text("\(d)").font(.body.bold())
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(tail == d ? Color.red : Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                            .foregroundStyle(tail == d ? Color.white : Color.primary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    func cell(_ text: String, _ fill: Color, width: CGFloat? = nil, marked: AttributedString? = nil) -> some View {
+        Text(marked ?? AttributedString(text)).multilineTextAlignment(.center)
             .lineLimit(text.components(separatedBy: "\n").count).minimumScaleFactor(0.6)
             .padding(.vertical, 7).padding(.horizontal, 1)
             .frame(minWidth: width, maxWidth: width ?? .infinity, maxHeight: .infinity)
@@ -121,6 +165,7 @@ struct BoardView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     DayPicker(date: $date)
+                    filterBar
                     if let m = store.message { Label(m, systemImage: "wifi.exclamationmark").font(.footnote) }
                     Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                         GridRow {
@@ -135,7 +180,8 @@ struct BoardView: View {
                             GridRow {
                                 cell(key, shade, width: 28).font(.caption.bold())
                                 ForEach(list) { p in
-                                    cell(store.draw(p, on: date)?.prizes[key]?.joined(separator: "\n") ?? "–", shade)
+                                    let numbers = store.draw(p, on: date)?.prizes[key] ?? ["–"]
+                                    cell(numbers.joined(separator: "\n"), shade, marked: mark(numbers))
                                         .font(.system(size: key == "8" ? 20 : key == "ĐB" ? 16 : 15, weight: .semibold, design: .rounded).monospacedDigit())
                                         .foregroundStyle(big ? Color.red : Color.primary)
                                 }
