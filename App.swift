@@ -106,11 +106,13 @@ struct BoardView: View {
     @ObservedObject var store: Store
     @Binding var date: Date
 
-    func cell(_ text: String, _ fill: Color) -> some View {
-        Text(text).multilineTextAlignment(.center).minimumScaleFactor(0.7)
-            .padding(.vertical, 7).padding(.horizontal, 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    func cell(_ text: String, _ fill: Color, width: CGFloat? = nil) -> some View {
+        Text(text).multilineTextAlignment(.center)
+            .lineLimit(text.components(separatedBy: "\n").count).minimumScaleFactor(0.6)
+            .padding(.vertical, 7).padding(.horizontal, 1)
+            .frame(minWidth: width, maxWidth: width ?? .infinity, maxHeight: .infinity)
             .background(fill)
+            .overlay(Rectangle().stroke(Color.gray.opacity(0.3), lineWidth: 0.5))
     }
 
     var body: some View {
@@ -122,19 +124,19 @@ struct BoardView: View {
                     if let m = store.message { Label(m, systemImage: "wifi.exclamationmark").font(.footnote) }
                     Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                         GridRow {
-                            cell("G", .red).foregroundStyle(.white)
+                            cell("G", .red, width: 28).foregroundStyle(.white)
                             ForEach(list) { p in
                                 cell(p.name, .red).font(.subheadline.bold()).foregroundStyle(.white)
                             }
                         }
-                        ForEach(Array(prizeOrder.enumerated()), id: \.element) { index, key in
+                        ForEach(prizeOrder, id: \.self) { key in
                             let big = key == "ĐB" || key == "8"
-                            let shade = key == "ĐB" ? Color.yellow.opacity(0.25) : Color.gray.opacity(index % 2 == 0 ? 0.12 : 0)
+                            let shade = key == "ĐB" ? Color.yellow.opacity(0.25) : Color.white
                             GridRow {
-                                cell(key, shade).font(.caption.bold())
+                                cell(key, shade, width: 28).font(.caption.bold())
                                 ForEach(list) { p in
                                     cell(store.draw(p, on: date)?.prizes[key]?.joined(separator: "\n") ?? "–", shade)
-                                        .font(.system(size: big ? 20 : 15, weight: .semibold, design: .rounded).monospacedDigit())
+                                        .font(.system(size: key == "8" ? 20 : key == "ĐB" ? 16 : 15, weight: .semibold, design: .rounded).monospacedDigit())
                                         .foregroundStyle(big ? Color.red : Color.primary)
                                 }
                             }
@@ -142,8 +144,9 @@ struct BoardView: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .padding()
+                .padding(.horizontal, 8).padding(.vertical)
             }
+            .background(Color.white)
             .navigationTitle("Xổ số miền Nam")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await store.load(list) }
@@ -191,6 +194,7 @@ struct CheckView: View {
                     }
                 } else if ticket.count == 6 { result(province) }
             }
+            .listStyle(.plain)
             .navigationTitle("Dò vé số")
             .refreshable { await store.load(list) }
             .sheet(isPresented: $scanning) {
@@ -299,6 +303,7 @@ struct StatsView: View {
                     ranking("Lâu chưa về", "snowflake", s.cold) { "\($0.gap) kỳ" }
                 }
             }
+            .listStyle(.plain)
             .navigationTitle("Thống kê")
             .refreshable { await store.load([province]) }
         }
